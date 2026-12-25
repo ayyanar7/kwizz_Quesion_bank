@@ -1,0 +1,6 @@
+{
+  "name": "KwizzAdda",
+  "description": "Multilingual online test series app with chapterwise practice, dynamic Tamil/English/Hindi translation, audio read-aloud, and performance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

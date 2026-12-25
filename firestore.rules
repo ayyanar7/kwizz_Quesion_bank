@@ -1,0 +1,288 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['en', 'ta', 'hi'];
+    }
+
+    function isValidTheme(theme) {
+      return theme is string && theme in ['system', 'light', 'dark'];
+    }
+
+    function isValidTier(tier) {
+      return tier is string && tier in ['free', 'pro'];
+    }
+
+    function isValidDifficulty(diff) {
+      return diff is string && diff in ['all', 'easy', 'moderate', 'difficult'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.dob is string && data.dob.size() >= 8 && data.dob.size() <= 20 &&
+             data.mobile is string && data.mobile.size() >= 7 && data.mobile.size() <= 20 &&
+             isValidSha256(data.mobileHash) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             isValidSha256(data.mpinHash) &&
+             isValidLanguage(data.preferredLanguage) &&
+             isValidTheme(data.themeMode) &&
+             data.audioEnabled is bool &&
+             isValidTier(data.subscriptionTier) &&
+             (!('deviceIdHash' in data) || isValidSha256(data.deviceIdHash)) &&
+             (!('trialStartMillis' in data) || (data.trialStartMillis is int && data.trialStartMillis >= 0)) &&
+             (!('hasPaidPro' in data) || data.hasPaidPro is bool) &&
+             (!('lastPaymentId' in data) || (data.lastPaymentId is string && data.lastPaymentId.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMobileHashIndex(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidDeviceTrialIndex(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.firstAccessMillis is int && data.firstAccessMillis > 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.planType is string && data.planType in ['monthly', 'annual'] &&
+             data.paymentMethod is string && data.paymentMethod in ['upi', 'card', 'netbanking', 'play_billing_demo'] &&
+             data.amountInr is int && data.amountInr > 0 && data.amountInr <= 100000 &&
+             data.status is string && data.status in ['success'] &&
+             (!('deviceIdHash' in data) || isValidSha256(data.deviceIdHash)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidContribution(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.category is string && data.category in ['question', 'feedback', 'donation'] &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1500 &&
+             data.amountInr is int && data.amountInr >= 0 && data.amountInr <= 100000 &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidTestAttempt(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.topicId is string && data.topicId.size() >= 1 && data.topicId.size() <= 64 &&
+             isValidDifficulty(data.difficulty) &&
+             isValidTier(data.dbTier) &&
+             data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 500 &&
+             data.attemptedCount is int && data.attemptedCount >= 0 && data.attemptedCount <= 500 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 500 &&
+             data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 500 &&
+             data.markedCount is int && data.markedCount >= 0 && data.markedCount <= 500 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidStudyRemark(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.note is string && data.note.size() >= 1 && data.note.size() <= 1000 &&
+             (!('topicId' in data) || (data.topicId is string && data.topicId.size() <= 64)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStarredQuestion(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.questionId is string && data.questionId.size() >= 1 && data.questionId.size() <= 64 &&
+             isValidTier(data.dbTier) &&
+             data.topicId is string && data.topicId.size() >= 1 && data.topicId.size() <= 64 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Remote app control flags (read-only for clients; admin updates in Firebase Console)
+    match /appConfig/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Blind SHA-256 mobile hash registry for duplicate check (no PII, no list)
+    match /mobileHashes/{mobileHash} {
+      allow get: if isSignedIn() && isValidSha256(mobileHash);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidSha256(mobileHash) &&
+                       incoming().keys().hasAll(['userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'createdAt']) &&
+                       isValidMobileHashIndex(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidSha256(mobileHash) && existing().userId == request.auth.uid;
+    }
+
+    // Blind SHA-256 device ID trial registry (privacy-safe replacement for MAC/IMEI)
+    match /deviceTrials/{deviceIdHash} {
+      allow get: if isSignedIn() && isValidSha256(deviceIdHash);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidSha256(deviceIdHash) &&
+                       incoming().keys().hasAll(['userId', 'firstAccessMillis', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'firstAccessMillis', 'createdAt']) &&
+                       isValidDeviceTrialIndex(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidSha256(deviceIdHash) && existing().userId == request.auth.uid;
+    }
+
+    // User profile & preferences (strictly owner-isolated)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'dob', 'mobile', 'mobileHash', 'email',
+                         'mpinHash', 'preferredLanguage', 'themeMode', 'audioEnabled',
+                         'subscriptionTier', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'dob', 'mobile', 'mobileHash', 'email',
+                         'mpinHash', 'preferredLanguage', 'themeMode', 'audioEnabled',
+                         'subscriptionTier', 'deviceIdHash', 'trialStartMillis',
+                         'hasPaidPro', 'lastPaymentId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'dob', 'mobile', 'mobileHash', 'email', 'mpinHash',
+                         'preferredLanguage', 'themeMode', 'audioEnabled',
+                         'subscriptionTier', 'deviceIdHash', 'trialStartMillis',
+                         'hasPaidPro', 'lastPaymentId', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Payment transaction records (owner-isolated, append-only)
+      match /payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'planType', 'paymentMethod', 'amountInr', 'status', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'planType', 'paymentMethod', 'amountInr', 'status',
+                           'deviceIdHash', 'createdAt'
+                         ]) &&
+                         isValidPaymentRecord(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(paymentId);
+      }
+
+      // User contributions (question suggestions, feedback, voluntary demo donations)
+      match /contributions/{contributionId} {
+        allow get: if isOwner(userId) && isValidId(contributionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(contributionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'category', 'subject', 'message', 'amountInr', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'category', 'subject', 'message', 'amountInr',
+                           'paymentMethod', 'createdAt'
+                         ]) &&
+                         isValidContribution(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(contributionId);
+      }
+
+      // Test series attempt summaries
+      match /attempts/{attemptId} {
+        allow get: if isOwner(userId) && isValidId(attemptId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(attemptId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'topicId', 'difficulty', 'dbTier',
+                           'totalQuestions', 'attemptedCount', 'correctCount',
+                           'wrongCount', 'markedCount', 'durationSeconds', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'topicId', 'difficulty', 'dbTier',
+                           'totalQuestions', 'attemptedCount', 'correctCount',
+                           'wrongCount', 'markedCount', 'durationSeconds', 'createdAt'
+                         ]) &&
+                         isValidTestAttempt(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(attemptId);
+      }
+
+      // Personal study remarks
+      match /remarks/{remarkId} {
+        allow get: if isOwner(userId) && isValidId(remarkId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(remarkId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'note', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'note', 'topicId', 'createdAt', 'updatedAt']) &&
+                         isValidStudyRemark(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(remarkId) &&
+                         isValidStudyRemark(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'note', 'topicId', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(remarkId);
+      }
+
+      // Starred questions bookmarks
+      match /starred/{questionId} {
+        allow get: if isOwner(userId) && isValidId(questionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(questionId) &&
+                         incoming().keys().hasAll(['userId', 'questionId', 'dbTier', 'topicId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'questionId', 'dbTier', 'topicId', 'createdAt']) &&
+                         isValidStarredQuestion(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(questionId);
+      }
+    }
+  }
+}
